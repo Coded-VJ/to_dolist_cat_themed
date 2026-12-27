@@ -13,6 +13,7 @@ import { MoonIcon, PawIcon, RatIcon, SunIcon } from './components/CritterIcons'
 import { EmptyState } from './components/EmptyState'
 import { FilterBar } from './components/FilterBar'
 import { ForestBackdrop } from './components/ForestBackdrop'
+import { PawStick } from './components/PawStick'
 import { QuestLanding } from './components/QuestLanding'
 import { Sidebar } from './components/Sidebar'
 import { TeamManager } from './components/TeamManager'
@@ -140,7 +141,9 @@ function TodoWorkspace({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-7 sm:px-6 sm:py-10">
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-3 px-1">
+      <div className="quest-board wood relative z-10 mt-4">
+      <PawStick />
+      <header className="mb-3 flex flex-wrap items-start justify-between gap-3 px-1">
         <div className="flex items-start gap-2.5">
           <button
             type="button"
@@ -278,6 +281,7 @@ function TodoWorkspace({
           </>
         )}
       </main>
+      </div>
     </div>
   )
 }
@@ -471,7 +475,7 @@ export default function App() {
           onClose={() => setSidebarOpen(false)}
         />
 
-        <div className="min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1">
           {metaError && (
             <div className="mx-auto mt-4 max-w-3xl px-4 sm:px-6">
               <p className="flex items-center gap-2 rounded-2xl bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-600" role="alert">

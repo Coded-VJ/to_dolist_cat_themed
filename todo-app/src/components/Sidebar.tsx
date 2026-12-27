@@ -69,7 +69,7 @@ export function Sidebar({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col border-r border-[var(--border-peach)] bg-[var(--card-peach)]/95 backdrop-blur-sm transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 ${
+        className={`wood wood-side fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col border-r border-[var(--border-peach)] bg-[var(--card-peach)]/95 backdrop-blur-sm transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 ${
           open ? 'translate-x-0' : '-translate-x-full'
         }`}
         aria-label="Workspace navigation"

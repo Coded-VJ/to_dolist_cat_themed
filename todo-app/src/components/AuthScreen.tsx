@@ -53,7 +53,7 @@ export function AuthScreen({ googleEnabled, onAuthenticated }: AuthScreenProps) 
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
+    <div className="relative z-10 mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
       <div className="mb-7 text-center">
         <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--accent-orange-soft)] shadow-soft">
           <OrangeCatIcon size={52} />

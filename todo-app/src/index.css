@@ -244,3 +244,35 @@
     transition: none !important;
   }
 }
+
+/* Wooden signboards. Unlayered and last, so they win over utility classes. */
+.wood {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 34px, #6b452c 34px 37px),
+    repeating-linear-gradient(90deg, rgba(255, 228, 180, 0.14) 0 3px, transparent 3px 19px),
+    #b57f4f;
+  border: 5px solid #4e3222;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 3px #d6a46b, 0 8px 0 rgba(60, 35, 20, 0.28), 0 18px 32px rgba(40, 25, 15, 0.3);
+}
+.quest-board { padding: 16px 12px 12px; }
+.quest-board > header,
+.quest-board > main,
+.wood-side > * {
+  background: #fff8ea;
+  border: 2px solid #6b452c;
+  border-radius: 8px;
+}
+.quest-board > header { padding: 14px 12px 10px; }
+.wood-side { padding: 8px; gap: 8px; }
+.paw-stick {
+  position: absolute;
+  top: -26px;
+  left: 50%;
+  width: 190px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* Lift the board above the sidebar while one of its popups is open. */
+.quest-board:has(.fixed.inset-0) { z-index: 50; }
