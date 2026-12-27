@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
+import nodemailer from 'nodemailer'
 import { createDefaultCategories, db } from './db.mjs'
 import {
   clearSessionCookie,
@@ -28,6 +29,31 @@ import {
   validateName,
   validateState,
 } from './validate.mjs'
+
+const escapeHtml = (value) =>
+  String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+/** Sends a pounce invite from the app's Gmail account. Returns null when SMTP is not configured. */
+async function sendInviteEmail({ toEmail, teamName, hostName, hostEmail }) {
+  const { SMTP_USER, SMTP_PASS } = process.env
+  if (!SMTP_USER || !SMTP_PASS) return null
+  const appUrl = process.env.APP_URL || 'http://127.0.0.1:5173'
+  const transport = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: SMTP_USER, pass: SMTP_PASS },
+    connectionTimeout: 10_000,
+    socketTimeout: 15_000,
+  })
+  const [host, email, team, to, url] = [hostName, hostEmail, teamName, toEmail, appUrl].map(escapeHtml)
+  return transport.sendMail({
+    from: { name: `${hostName} via My Quests`, address: SMTP_USER },
+    to: toEmail,
+    replyTo: hostEmail,
+    subject: `${hostName} invited you to "${teamName}" on My Quests`,
+    html: `<p><strong>${host}</strong> (${email}) invited you to the pounce <strong>${team}</strong> on My Quests.</p>
+<p><a href="${url}">Open My Quests</a> and sign in with <strong>${to}</strong> to accept.</p>`,
+  })
+}
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url))
 const distDir = path.resolve(serverDir, '../dist')
@@ -248,7 +274,7 @@ app.post('/api/teams', requireAuth, (req, res) => {
   return res.status(201).json({ team: getTeamSummary(team, userId) })
 })
 
-app.post('/api/teams/:id/invites', requireAuth, (req, res) => {
+app.post('/api/teams/:id/invites', requireAuth, async (req, res) => {
   const { id: teamId } = req.params
   if (!canLeadTeam(teamId, req.user.id)) {
     return res.status(403).json({ error: 'Only the host or a co-host can invite members.' })
@@ -276,15 +302,35 @@ app.post('/api/teams/:id/invites', requireAuth, (req, res) => {
   `)
   const now = Date.now()
   let created = 0
+  const emailsToSend = []
   for (const email of emails) {
     if (isMember.get(teamId, email)) continue
     const prior = existingInvite.get(teamId, email)
     if (prior) {
       reinvite.run(req.user.id, now, prior.id)
       created += 1
+      emailsToSend.push(email)
     } else {
       const result = insert.run(randomUUID(), teamId, email, req.user.id, 'pending', now)
       created += result.changes
+      if (result.changes) emailsToSend.push(email)
+    }
+  }
+
+  if (emailsToSend.length) {
+    const teamName = db.prepare('SELECT name FROM teams WHERE id = ?').get(teamId).name
+    for (const toEmail of emailsToSend) {
+      try {
+        const sent = await sendInviteEmail({
+          toEmail,
+          teamName,
+          hostName: req.user.name || req.user.email || 'A teammate',
+          hostEmail: req.user.email,
+        })
+        console.log(sent ? `Invite email sent to ${toEmail}` : `SMTP not configured, no email sent to ${toEmail}`)
+      } catch (error) {
+        console.error(`Invite email to ${toEmail} failed: ${error.message}`)
+      }
     }
   }
   return res.json({ created, pendingInvites: getTeamInvites(teamId) })
