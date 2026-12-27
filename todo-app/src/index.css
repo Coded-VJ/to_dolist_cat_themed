@@ -276,3 +276,15 @@
 
 /* Lift the board above the sidebar while one of its popups is open. */
 .quest-board:has(.fixed.inset-0) { z-index: 50; }
+
+.theme-toggle {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 20;
+  padding: 4px;
+  border: 2px solid #6b452c;
+  border-radius: 999px;
+  background: #fff8ea;
+  line-height: 0;
+}

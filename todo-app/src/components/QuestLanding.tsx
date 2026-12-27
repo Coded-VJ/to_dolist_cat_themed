@@ -1,5 +1,6 @@
 import { Loader2, Moon } from 'lucide-react'
-import { MoonIcon, OrangeCatIcon, PawIcon, RatIcon, SunIcon } from './CritterIcons'
+import { useDayNight } from '../hooks/useDayNight'
+import { MoonIcon, OrangeCatIcon, RatIcon, SunIcon } from './CritterIcons'
 
 interface QuestLandingProps {
   title: string
@@ -10,11 +11,12 @@ interface QuestLandingProps {
 }
 
 export function QuestLanding({ title, canStart, starting, onStart, waitingOn }: QuestLandingProps) {
+  const { isDay } = useDayNight()
   return (
     <div className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-xl flex-col justify-center px-4 py-8">
       <div className="cat-ears theme-card p-6 text-center sm:p-8">
         <div className="mx-auto mb-3 flex items-center justify-center gap-2">
-          {canStart ? <SunIcon size={30} className="celestial-bob" /> : <MoonIcon size={30} className="celestial-bob" />}
+          {isDay ? <SunIcon size={30} className="celestial-bob" /> : <MoonIcon size={30} className="celestial-bob" />}
           <span className="text-xs font-bold uppercase tracking-widest text-[var(--ink-brown-muted)]">
             {canStart ? 'A new day is ready' : 'Moonlit clearing'}
           </span>
@@ -37,7 +39,7 @@ export function QuestLanding({ title, canStart, starting, onStart, waitingOn }: 
             type="button"
             onClick={onStart}
             disabled={starting}
-            className="theme-btn cat-hover inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-extrabold"
+            className="theme-btn cat-hover mx-auto flex items-center justify-center gap-2 px-7 py-3 text-sm font-extrabold"
           >
             {starting ? (
               <>
@@ -58,10 +60,6 @@ export function QuestLanding({ title, canStart, starting, onStart, waitingOn }: 
           </p>
         )}
 
-        <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent-orange-strong)]">
-          <PawIcon size={13} />
-          Catch a rat by finishing its quest
-        </p>
       </div>
     </div>
   )

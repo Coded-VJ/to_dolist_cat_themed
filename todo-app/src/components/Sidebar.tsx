@@ -82,7 +82,7 @@ export function Sidebar({
             <p className="text-sm font-extrabold tracking-tight text-[var(--ink-brown)]">My Quests</p>
             <p className="truncate text-[11px] text-[var(--ink-brown-muted)]">Personal &amp; pounce</p>
           </div>
-          <span title={isDay ? 'Quest day started' : 'Waiting to start quest'}>
+          <span title={isDay ? 'Daytime' : 'Night'}>
             {isDay ? <SunIcon size={24} /> : <MoonIcon size={24} />}
           </span>
           <button

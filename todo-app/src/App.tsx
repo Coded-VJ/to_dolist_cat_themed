@@ -12,6 +12,8 @@ import { CreateTeamModal } from './components/CreateTeamModal'
 import { MoonIcon, PawIcon, RatIcon, SunIcon } from './components/CritterIcons'
 import { EmptyState } from './components/EmptyState'
 import { FilterBar } from './components/FilterBar'
+import { ThemeToggle } from './components/ThemeToggle'
+import { useDayNight } from './hooks/useDayNight'
 import { ForestBackdrop } from './components/ForestBackdrop'
 import { PawStick } from './components/PawStick'
 import { QuestLanding } from './components/QuestLanding'
@@ -287,6 +289,7 @@ function TodoWorkspace({
 }
 
 export default function App() {
+  const { isDay } = useDayNight()
   const [user, setUser] = useState<User | null>(null)
   const [checking, setChecking] = useState(true)
   const [googleEnabled, setGoogleEnabled] = useState(false)
@@ -431,7 +434,8 @@ export default function App() {
   if (checking) {
     return (
       <>
-        <ForestBackdrop isDay={false} pounceKey={0} />
+        <ForestBackdrop isDay={isDay} pounceKey={0} />
+        <ThemeToggle />
         <div className="relative z-10 flex min-h-screen items-center justify-center text-sm font-semibold text-[var(--ink-brown-muted)]">
           <Loader2 size={20} className="mr-2 animate-spin text-[var(--accent-orange)]" aria-hidden="true" />
           Waking the forest...
@@ -443,7 +447,8 @@ export default function App() {
   if (!user) {
     return (
       <>
-        <ForestBackdrop isDay={false} pounceKey={0} />
+        <ForestBackdrop isDay={isDay} pounceKey={0} />
+        <ThemeToggle />
         <AuthScreen googleEnabled={googleEnabled} onAuthenticated={setUser} />
       </>
     )
@@ -455,7 +460,8 @@ export default function App() {
 
   return (
     <>
-      <ForestBackdrop isDay={!showLanding} pounceKey={pounceKey} />
+      <ForestBackdrop isDay={isDay} pounceKey={pounceKey} />
+      <ThemeToggle />
 
       <div className="flex min-h-screen">
         <Sidebar
@@ -464,7 +470,7 @@ export default function App() {
           teams={teams}
           invites={invites}
           personalActiveCount={personalActiveCount}
-          isDay={!showLanding}
+          isDay={isDay}
           busyInviteId={busyInviteId}
           onSelectScope={setScope}
           onCreateTeam={() => setCreateTeamOpen(true)}

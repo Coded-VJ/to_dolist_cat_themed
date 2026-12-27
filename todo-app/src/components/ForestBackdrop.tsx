@@ -1,4 +1,4 @@
-import { MoonIcon, OrangeCatIcon, RatIcon, SunIcon } from './CritterIcons'
+import { OrangeCatIcon, RatIcon } from './CritterIcons'
 
 interface ForestBackdropProps {
   isDay: boolean
@@ -30,10 +30,6 @@ const FIREFLIES = [[260, 280], [520, 250], [900, 230], [1180, 300], [700, 690], 
 export function ForestBackdrop({ isDay, pounceKey }: ForestBackdropProps) {
   return (
     <div className={`forest-backdrop ${isDay ? 'forest-day' : 'forest-night'}`} aria-hidden="true">
-      <div className="forest-celestial">
-        {isDay ? <SunIcon size={44} className="celestial-bob" /> : <MoonIcon size={44} className="celestial-bob" />}
-      </div>
-
       <svg className="forest-scene" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" shapeRendering="crispEdges">
         {/* banks */}
         <path d="M0 0H1440V250L1180 290 1000 240 760 270 520 225 250 280 0 250Z" fill={v('grass')} />
