@@ -4,7 +4,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['Nunito', 'Quicksand', 'ui-rounded', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
         card: '0 10px 30px rgba(31, 41, 55, 0.08), 0 2px 6px rgba(31, 41, 55, 0.04)',

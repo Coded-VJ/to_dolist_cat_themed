@@ -15,43 +15,20 @@
   }
 }
 
-/* Kawaii forest palette — switched by the quest day (sun / moon). */
+/* Forest stream palette, switched by the quest day (sun / moon). */
 .forest-day {
-  --sky-top: #eaf5e0;
-  --sky-bottom: #fff6e6;
-  --hill-far: #d7eac6;
-  --hill-mid: #c4dfae;
-  --meadow: #b9d8a3;
-  --tree-a: #9fc98a;
-  --tree-b: #8fc07d;
-  --tree-hi: #c5e3b1;
-  --trunk: #b98b6b;
-  --cottage: #fff5e6;
-  --cottage-line: #e3c3a4;
-  --roof: #f5a577;
-  --roof-line: #d98055;
-  --window: #ffe29a;
-  --door: #c78b64;
-  --flower: #f9b8a8;
+  --grass: #8cc474; --grass-hi: #b5dc87; --leaf: #3f7f62; --leaf-hi: #6aa876;
+  --water: #69b7c4; --water-hi: #bfe9e2; --water-deep: #4a93aa;
+  --wood: #c99a63; --wood-hi: #ecc383; --wood-line: #8a6244;
+  --stone: #dccfae; --roof: #bd6a55; --lily: #58b56b; --glow: #fff3b0;
+  --veil: 0.28;
 }
-
 .forest-night {
-  --sky-top: #dfe7f4;
-  --sky-bottom: #f3eaf2;
-  --hill-far: #cad6dc;
-  --hill-mid: #b7c9c8;
-  --meadow: #a9beb3;
-  --tree-a: #91af9f;
-  --tree-b: #829f94;
-  --tree-hi: #b8cfc1;
-  --trunk: #a08072;
-  --cottage: #f7eee3;
-  --cottage-line: #d6bda9;
-  --roof: #dd9b80;
-  --roof-line: #bd7964;
-  --window: #ffe3a3;
-  --door: #b78166;
-  --flower: #e9b5c6;
+  --grass: #4f7a72; --grass-hi: #66928a; --leaf: #274f55; --leaf-hi: #3b6a6a;
+  --water: #3f6d8c; --water-hi: #8fb8cc; --water-deep: #315676;
+  --wood: #95765f; --wood-hi: #ae8d70; --wood-line: #594338;
+  --stone: #a9a9a6; --roof: #86525a; --lily: #3f8468; --glow: #ffe38a;
+  --veil: 0.2;
 }
 
 .forest-backdrop {
@@ -60,8 +37,7 @@
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 72%);
-  transition: background 700ms ease;
+  background: var(--water);
 }
 
 .forest-celestial {
@@ -82,11 +58,30 @@
   height: 100%;
 }
 
+.forest-scene * {
+  transition: fill 700ms ease, stroke 700ms ease;
+}
+
+/* Cream wash and paw dots over the scene, under the critters and sun/moon. */
+.forest-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(rgba(255, 226, 198, 0.7) 1.4px, transparent 1.5px) 0 0 / 28px 28px,
+    rgb(255 248 238 / var(--veil));
+}
+
+/* The boardwalk the cat and rat run along. */
 .forest-ground {
   position: absolute;
   inset: auto 0 0;
+  z-index: 2;
   height: 86px;
-  background: linear-gradient(180deg, transparent 0%, rgba(233, 244, 216, 0.55) 100%);
+  background:
+    repeating-linear-gradient(90deg, var(--wood) 0 30px, var(--wood-hi) 30px 60px, var(--wood-line) 60px 64px)
+    bottom / 100% 26px no-repeat;
 }
 
 .critter-track {
@@ -96,8 +91,9 @@
 
 .critter {
   position: absolute;
-  bottom: 4px;
+  bottom: 18px;
   left: 0;
+  z-index: 1;
   will-change: transform;
 }
 
@@ -108,7 +104,7 @@
 .critter-rat {
   animation: critter-dash 22s linear infinite;
   animation-delay: -1.15s;
-  bottom: 6px;
+  bottom: 20px;
 }
 
 .critter-cat svg {
@@ -138,7 +134,7 @@
   height: 118px;
   overflow: hidden;
   border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, #eaf6e1 0%, #fff3e2 100%);
+  background: linear-gradient(180deg, #d9f1e6 0%, #9fd6d6 100%);
 }
 
 .landing-chase .critter {
@@ -159,7 +155,7 @@
   position: absolute;
   inset: auto 0 0;
   height: 26px;
-  background: linear-gradient(180deg, transparent, #c9e2b2);
+  background: repeating-linear-gradient(90deg, #c99a63 0 24px, #ecc383 24px 48px, #8a6244 48px 51px);
 }
 
 .pounce-toast {

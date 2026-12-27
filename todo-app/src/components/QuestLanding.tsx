@@ -12,7 +12,7 @@ interface QuestLandingProps {
 export function QuestLanding({ title, canStart, starting, onStart, waitingOn }: QuestLandingProps) {
   return (
     <div className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-xl flex-col justify-center px-4 py-8">
-      <div className="cat-ears theme-card overflow-hidden p-6 text-center sm:p-8">
+      <div className="cat-ears theme-card p-6 text-center sm:p-8">
         <div className="mx-auto mb-3 flex items-center justify-center gap-2">
           {canStart ? <SunIcon size={30} className="celestial-bob" /> : <MoonIcon size={30} className="celestial-bob" />}
           <span className="text-xs font-bold uppercase tracking-widest text-[var(--ink-brown-muted)]">
