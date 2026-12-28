@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
-import nodemailer from 'nodemailer'
 import { createDefaultCategories, db } from './db.mjs'
 import {
   clearSessionCookie,
@@ -29,35 +28,38 @@ import {
   validateName,
   validateState,
 } from './validate.mjs'
-
-const escapeHtml = (value) =>
-  String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+import {
+  appUrl,
+  consumeVerification,
+  countSince,
+  escapeHtml,
+  INVITES_PER_DAY,
+  logKey,
+  sendMail,
+  sendVerification,
+  smtpReady,
+  verifyPage,
+} from './mail.mjs'
 
 /** Sends a pounce invite from the app's Gmail account. Returns null when SMTP is not configured. */
 async function sendInviteEmail({ toEmail, teamName, hostName, hostEmail }) {
-  const { SMTP_USER, SMTP_PASS } = process.env
-  if (!SMTP_USER || !SMTP_PASS) return null
-  const appUrl = process.env.APP_URL || 'http://127.0.0.1:5173'
-  const transport = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-    connectionTimeout: 10_000,
-    socketTimeout: 15_000,
-  })
-  const [host, email, team, to, url] = [hostName, hostEmail, teamName, toEmail, appUrl].map(escapeHtml)
-  return transport.sendMail({
-    from: { name: `${hostName} via My Quests`, address: SMTP_USER },
+  if (!smtpReady()) return null
+  const [host, email, team, to, url] = [hostName, hostEmail, teamName, toEmail, appUrl()].map(escapeHtml)
+  return sendMail({
+    from: { name: `${hostName} via My Quests`, address: process.env.SMTP_USER },
     to: toEmail,
     replyTo: hostEmail,
     subject: `${hostName} invited you to "${teamName}" on My Quests`,
     html: `<p><strong>${host}</strong> (${email}) invited you to the pounce <strong>${team}</strong> on My Quests.</p>
-<p><a href="${url}">Open My Quests</a> and sign in with <strong>${to}</strong> to accept.</p>`,
+<p><a href="${url}">Open My Quests</a> and sign in (or create an account) with <strong>${to}</strong> to accept.</p>`,
   })
 }
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url))
 const distDir = path.resolve(serverDir, '../dist')
 const app = express()
+const production = process.env.NODE_ENV === 'production'
+if (production) app.set('trust proxy', 1) // Render and Railway terminate HTTPS in front of the app
 
 app.use(express.json({ limit: '2mb' }))
 
@@ -141,7 +143,7 @@ function getTeamSummary(teamRow, userId) {
 
 app.get('/api/auth/config', (req, res) => res.json({ googleEnabled }))
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
   const password = typeof req.body?.password === 'string' ? req.body.password : ''
 
@@ -149,25 +151,48 @@ app.post('/api/auth/register', (req, res) => {
   if (password.length < 8 || password.length > 128) {
     return res.status(400).json({ error: 'Password must be between 8 and 128 characters.' })
   }
-  if (db.prepare('SELECT id FROM users WHERE email = ?').get(email)) {
-    return res.status(409).json({ error: 'An account with this email already exists.' })
+  if (production && !smtpReady()) {
+    return res.status(503).json({ error: 'Sign-up is unavailable because email is not configured.' })
+  }
+  const existing = db.prepare('SELECT id, email_verified FROM users WHERE email = ?').get(email)
+  if (existing?.email_verified) return res.status(409).json({ error: 'An account with this email already exists.' })
+
+  const id = existing?.id ?? randomUUID()
+  if (!existing) {
+    db.prepare('INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)').run(id, email, Date.now())
+    createDefaultCategories({ userId: id })
+  }
+  if (smtpReady()) {
+    const { status, error } = await sendVerification({ userId: id, email, password, ip: req.ip })
+    return res.status(status).json({ error })
   }
 
-  const id = randomUUID()
-  db.prepare(
-    'INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)',
-  ).run(id, email, hashPassword(password), Date.now())
-  createDefaultCategories({ userId: id })
-
+  // Local development without SMTP: no verification step.
+  db.prepare('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?').run(hashPassword(password), id)
   setSessionCookie(res, createSession(id), req)
   return res.status(201).json({ user: { id, email, name: null, picture: null } })
+})
+
+app.get('/api/auth/verify', (req, res) => {
+  res.set('Referrer-Policy', 'no-referrer').send(verifyPage(String(req.query.token || '')))
+})
+
+app.post('/api/auth/verify', express.urlencoded({ extended: false }), (req, res) => {
+  const token = String(req.body?.token || '')
+  const userId = consumeVerification(token, String(req.body?.password || ''))
+  if (!userId) return res.status(400).send(verifyPage(token, 'Wrong password, or the link has expired.'))
+  setSessionCookie(res, createSession(userId), req)
+  return res.redirect(303, '/')
 })
 
 app.post('/api/auth/login', (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
   const password = typeof req.body?.password === 'string' ? req.body.password : ''
-  const row = db.prepare('SELECT id, email, password_hash, name, picture FROM users WHERE email = ?').get(email)
+  const row = db.prepare('SELECT id, email, password_hash, name, picture, email_verified FROM users WHERE email = ?').get(email)
 
+  if (row && !row.email_verified) {
+    return res.status(403).json({ error: 'Email not verified. Open the link we sent, or use Create account to get a new one.' })
+  }
   if (!row || !row.password_hash || !verifyPassword(password, row.password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password.' })
   }
@@ -202,6 +227,11 @@ app.get('/api/auth/google/callback', async (req, res) => {
     let user = db.prepare('SELECT * FROM users WHERE google_id = ? OR email = ?').get(profile.googleId, profile.email)
 
     if (user) {
+      if (!user.email_verified) {
+        db.prepare('UPDATE users SET password_hash = NULL, email_verified = 1 WHERE id = ?').run(user.id)
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id)
+        db.prepare('DELETE FROM verifications WHERE user_id = ?').run(user.id)
+      }
       if (!user.google_id) {
         db.prepare('UPDATE users SET google_id = ?, name = COALESCE(name, ?), picture = COALESCE(picture, ?) WHERE id = ?')
           .run(profile.googleId, profile.name, profile.picture, user.id)
@@ -209,7 +239,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
     } else {
       const id = randomUUID()
       db.prepare(
-        'INSERT INTO users (id, email, password_hash, google_id, name, picture, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?)',
+        'INSERT INTO users (id, email, password_hash, google_id, name, picture, created_at, email_verified) VALUES (?, ?, NULL, ?, ?, ?, ?, 1)',
       ).run(id, profile.email, profile.googleId, profile.name, profile.picture, Date.now())
       createDefaultCategories({ userId: id })
       user = db.prepare('SELECT * FROM users WHERE id = ?').get(id)
@@ -300,6 +330,13 @@ app.post('/api/teams/:id/invites', requireAuth, async (req, res) => {
     JOIN users u ON u.id = m.user_id
     WHERE m.team_id = ? AND u.email = ?
   `)
+  const pending = db.prepare("SELECT 1 FROM team_invites WHERE team_id = ? AND email = ? AND status = 'pending'")
+  const fresh = emails.filter((email) => !isMember.get(teamId, email) && !pending.get(teamId, email))
+  const quotaKey = `invite:${req.user.id}`
+  if (countSince(quotaKey) + fresh.length > INVITES_PER_DAY) {
+    return res.status(429).json({ error: `Invite limit reached: ${INVITES_PER_DAY} per 24 hours.` })
+  }
+  fresh.forEach(() => logKey(quotaKey))
   const now = Date.now()
   let created = 0
   const emailsToSend = []
@@ -768,8 +805,9 @@ app.use((error, req, res, _next) => {
 })
 
 const port = Number(process.env.PORT || 3001)
-app.listen(port, '127.0.0.1', () => {
-  console.log(`Todo API listening on http://127.0.0.1:${port}`)
+const host = process.env.HOST || (production ? '0.0.0.0' : '127.0.0.1')
+app.listen(port, host, () => {
+  console.log(`Todo API listening on http://${host}:${port}`)
   if (!googleEnabled) {
     console.log('Google sign-in is not configured (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable).')
   }

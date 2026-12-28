@@ -1,10 +1,11 @@
+import './env.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const serverDir = path.dirname(fileURLToPath(import.meta.url))
-export const DATA_DIR = path.resolve(serverDir, '../data')
+export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(serverDir, '../data'))
 fs.mkdirSync(DATA_DIR, { recursive: true })
 
 export const db = new DatabaseSync(path.join(DATA_DIR, 'todo.db'))

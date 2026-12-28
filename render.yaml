@@ -1,0 +1,22 @@
+# SMTP and persistent disks both need a paid instance.
+services:
+  - type: web
+    name: my-quests
+    runtime: node
+    plan: starter
+    rootDir: todo-app
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/auth/config
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: NODE_ENV, value: production }
+      - { key: DATA_DIR, value: /var/data }
+      - { key: COOKIE_SECURE, value: "1" }
+      - { key: APP_URL, sync: false }
+      - { key: SMTP_USER, sync: false }
+      - { key: SMTP_PASS, sync: false }
