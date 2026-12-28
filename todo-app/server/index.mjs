@@ -37,20 +37,20 @@ import {
   logKey,
   sendMail,
   sendVerification,
-  smtpReady,
+  mailReady,
   verifyPage,
 } from './mail.mjs'
 
-/** Sends a pounce invite from the app's Gmail account. Returns null when SMTP is not configured. */
+/** Sends a pounce invite through Brevo. Returns null when email is not configured. */
 async function sendInviteEmail({ toEmail, teamName, hostName, hostEmail }) {
-  if (!smtpReady()) return null
+  if (!mailReady()) return null
   const [host, email, team, to, url] = [hostName, hostEmail, teamName, toEmail, appUrl()].map(escapeHtml)
   return sendMail({
-    from: { name: `${hostName} via My Quests`, address: process.env.SMTP_USER },
-    to: toEmail,
+    senderName: `${hostName} via My Quests`,
+    toEmail,
     replyTo: hostEmail,
     subject: `${hostName} invited you to "${teamName}" on My Quests`,
-    html: `<p><strong>${host}</strong> (${email}) invited you to the pounce <strong>${team}</strong> on My Quests.</p>
+    htmlContent: `<p><strong>${host}</strong> (${email}) invited you to the pounce <strong>${team}</strong> on My Quests.</p>
 <p><a href="${url}">Open My Quests</a> and sign in (or create an account) with <strong>${to}</strong> to accept.</p>`,
   })
 }
@@ -151,7 +151,7 @@ app.post('/api/auth/register', async (req, res) => {
   if (password.length < 8 || password.length > 128) {
     return res.status(400).json({ error: 'Password must be between 8 and 128 characters.' })
   }
-  if (production && !smtpReady()) {
+  if (production && !mailReady()) {
     return res.status(503).json({ error: 'Sign-up is unavailable because email is not configured.' })
   }
   const existing = db.prepare('SELECT id, email_verified FROM users WHERE email = ?').get(email)
@@ -162,12 +162,12 @@ app.post('/api/auth/register', async (req, res) => {
     db.prepare('INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)').run(id, email, Date.now())
     createDefaultCategories({ userId: id })
   }
-  if (smtpReady()) {
+  if (mailReady()) {
     const { status, error } = await sendVerification({ userId: id, email, password, ip: req.ip })
     return res.status(status).json({ error })
   }
 
-  // Local development without SMTP: no verification step.
+  // Local development without Brevo: no verification step.
   db.prepare('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?').run(hashPassword(password), id)
   setSessionCookie(res, createSession(id), req)
   return res.status(201).json({ user: { id, email, name: null, picture: null } })
@@ -364,7 +364,7 @@ app.post('/api/teams/:id/invites', requireAuth, async (req, res) => {
           hostName: req.user.name || req.user.email || 'A teammate',
           hostEmail: req.user.email,
         })
-        console.log(sent ? `Invite email sent to ${toEmail}` : `SMTP not configured, no email sent to ${toEmail}`)
+        console.log(sent ? `Invite email sent to ${toEmail}` : `BREVO_API_KEY or EMAIL_FROM not set, no email sent to ${toEmail}`)
       } catch (error) {
         console.error(`Invite email to ${toEmail} failed: ${error.message}`)
       }

@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from 'node:crypto'
-import nodemailer from 'nodemailer'
 import './env.mjs'
 import { db } from './db.mjs'
 import { hashPassword, verifyPassword } from './auth.mjs'
@@ -25,7 +24,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_mail_log ON mail_log(key, created_at);
 `)
 
-export const smtpReady = () => Boolean(process.env.SMTP_USER && process.env.SMTP_PASS)
+export const mailReady = () => Boolean(process.env.BREVO_API_KEY && process.env.EMAIL_FROM)
 export const appUrl = () => (process.env.APP_URL || 'http://127.0.0.1:5173').replace(/\/$/, '')
 export const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -34,17 +33,24 @@ export const countSince = (key, ms = DAY) =>
   db.prepare('SELECT COUNT(*) AS n FROM mail_log WHERE key = ? AND created_at > ?').get(key, Date.now() - ms).n
 export const logKey = (key) => db.prepare('INSERT INTO mail_log (key, created_at) VALUES (?, ?)').run(key, Date.now())
 
-/** Every message goes through here, so the global daily cap protects the Gmail account. */
-export async function sendMail(message) {
+/** Every message goes through here, so the global daily cap protects the Brevo quota. */
+export async function sendMail({ senderName, toEmail, replyTo, subject, htmlContent }) {
   if (countSince('all') >= MAIL_PER_DAY) throw new Error('Daily email limit reached.')
   logKey('all')
-  const transport = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    connectionTimeout: 10_000,
-    socketTimeout: 15_000,
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sender: { name: senderName, email: process.env.EMAIL_FROM },
+      replyTo: replyTo ? { email: replyTo } : undefined,
+      to: [{ email: toEmail }],
+      subject,
+      htmlContent,
+    }),
+    signal: AbortSignal.timeout(10_000),
   })
-  return transport.sendMail(message)
+  if (!response.ok) throw new Error(`Brevo ${response.status}: ${(await response.text()).slice(0, 200)}`)
+  return true
 }
 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex')
@@ -62,10 +68,10 @@ export async function sendVerification({ userId, email, password, ip }) {
   const link = `${appUrl()}/api/auth/verify?token=${token}`
   try {
     await sendMail({
-      from: { name: 'My Quests', address: process.env.SMTP_USER },
-      to: email,
+      senderName: 'My Quests',
+      toEmail: email,
       subject: 'Verify your email for My Quests',
-      html: `<p><a href="${link}">Verify your email</a> and enter the password you just chose. The link lasts 24 hours.</p>
+      htmlContent: `<p><a href="${link}">Verify your email</a> and enter the password you just chose. The link lasts 24 hours.</p>
 <p>If you did not sign up, ignore this email.</p>`,
     })
   } catch (error) {
