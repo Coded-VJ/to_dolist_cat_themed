@@ -47,19 +47,19 @@ export function getSessionToken(req) {
   return parseCookies(req)[SESSION_COOKIE] || null
 }
 
-export function createSession(userId) {
+export async function createSession(userId) {
   const token = randomBytes(32).toString('hex')
   const now = Date.now()
-  db.prepare(
+  await db.prepare(
     'INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
   ).run(hashToken(token), userId, now, now + SESSION_TTL_MS)
   return token
 }
 
-export function getSessionUser(req) {
+export async function getSessionUser(req) {
   const token = getSessionToken(req)
   if (!token) return null
-  const row = db.prepare(`
+  const row = await db.prepare(`
     SELECT u.id, u.email, u.created_at, s.expires_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
@@ -68,16 +68,16 @@ export function getSessionUser(req) {
 
   if (!row) return null
   if (row.expires_at < Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token))
+    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token))
     return null
   }
   return { id: row.id, email: row.email, createdAt: row.created_at }
 }
 
-export function deleteSession(req) {
+export async function deleteSession(req) {
   const token = getSessionToken(req)
   if (token) {
-    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token))
+    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token))
   }
 }
 

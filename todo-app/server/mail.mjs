@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import './env.mjs'
-import { db } from './db.mjs'
+import { db, withLock } from './db.mjs'
 import { hashPassword, verifyPassword } from './auth.mjs'
 
 const HOUR = 60 * 60 * 1000
@@ -9,11 +9,11 @@ export const INVITES_PER_DAY = Number(process.env.INVITES_PER_DAY || 20)
 const MAIL_PER_DAY = Number(process.env.MAIL_PER_DAY || 300)
 
 // Accounts that existed before verification was added stay usable.
-if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'email_verified')) {
-  db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0')
-  db.exec('UPDATE users SET email_verified = 1')
+if (!(await db.prepare('PRAGMA table_info(users)').all()).some((c) => c.name === 'email_verified')) {
+  await db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0')
+  await db.exec('UPDATE users SET email_verified = 1')
 }
-db.exec(`
+await db.exec(`
   CREATE TABLE IF NOT EXISTS verifications (
     token_hash TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -29,14 +29,16 @@ export const appUrl = () => (process.env.APP_URL || 'http://127.0.0.1:5173').rep
 export const escapeHtml = (value) =>
   String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
-export const countSince = (key, ms = DAY) =>
-  db.prepare('SELECT COUNT(*) AS n FROM mail_log WHERE key = ? AND created_at > ?').get(key, Date.now() - ms).n
-export const logKey = (key) => db.prepare('INSERT INTO mail_log (key, created_at) VALUES (?, ?)').run(key, Date.now())
+export const countSince = async (key, ms = DAY) =>
+  (await db.prepare('SELECT COUNT(*) AS n FROM mail_log WHERE key = ? AND created_at > ?').get(key, Date.now() - ms)).n
+export const logKey = async (key) => await db.prepare('INSERT INTO mail_log (key, created_at) VALUES (?, ?)').run(key, Date.now())
 
 /** Every message goes through here, so the global daily cap protects the Brevo quota. */
 export async function sendMail({ senderName, toEmail, replyTo, subject, htmlContent }) {
-  if (countSince('all') >= MAIL_PER_DAY) throw new Error('Daily email limit reached.')
-  logKey('all')
+  await withLock('mail', async () => {
+    if ((await await countSince('all')) >= MAIL_PER_DAY) throw new Error('Daily email limit reached.')
+    await await logKey('all')
+  })
   const response = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
     headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
@@ -57,14 +59,16 @@ const hashToken = (token) => createHash('sha256').update(token).digest('hex')
 
 /** The password is tied to the link, so whoever verifies must both receive the mail and know it. */
 export async function sendVerification({ userId, email, password, ip }) {
-  if (countSince(`verify:${email}`, HOUR) >= 3 || countSince(`ip:${ip}`, HOUR) >= 10) {
-    return { status: 429, error: 'Too many verification emails. Please try again in an hour.' }
-  }
-  logKey(`verify:${email}`)
-  logKey(`ip:${ip}`)
+  const allowed = await withLock('verify', async () => {
+    if ((await await countSince(`verify:${email}`, HOUR)) >= 3 || (await await countSince(`ip:${ip}`, HOUR)) >= 10) return false
+    await await logKey(`verify:${email}`)
+    await await logKey(`ip:${ip}`)
+    return true
+  })
+  if (!allowed) return { status: 429, error: 'Too many verification emails. Please try again in an hour.' }
   const token = randomBytes(32).toString('hex')
-  db.prepare('DELETE FROM verifications WHERE expires_at < ?').run(Date.now())
-  db.prepare('INSERT INTO verifications VALUES (?, ?, ?, ?)').run(hashToken(token), userId, hashPassword(password), Date.now() + DAY)
+  await db.prepare('DELETE FROM verifications WHERE expires_at < ?').run(Date.now())
+  await db.prepare('INSERT INTO verifications VALUES (?, ?, ?, ?)').run(hashToken(token), userId, hashPassword(password), Date.now() + DAY)
   const link = `${appUrl()}/api/auth/verify?token=${token}`
   try {
     await sendMail({
@@ -90,10 +94,10 @@ export function verifyPage(token, message = '') {
 }
 
 /** Returns the user id when the link and password match, otherwise null. */
-export function consumeVerification(token, password) {
-  const row = db.prepare('SELECT * FROM verifications WHERE token_hash = ? AND expires_at > ?').get(hashToken(token), Date.now())
+export async function consumeVerification(token, password) {
+  const row = await db.prepare('SELECT * FROM verifications WHERE token_hash = ? AND expires_at > ?').get(hashToken(token), Date.now())
   if (!row || !verifyPassword(password, row.password_hash)) return null
-  db.prepare('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?').run(row.password_hash, row.user_id)
-  db.prepare('DELETE FROM verifications WHERE user_id = ?').run(row.user_id)
+  await db.prepare('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?').run(row.password_hash, row.user_id)
+  await db.prepare('DELETE FROM verifications WHERE user_id = ?').run(row.user_id)
   return row.user_id
 }
